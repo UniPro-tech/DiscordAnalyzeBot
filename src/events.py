@@ -15,6 +15,9 @@ from libs.text_processing import extract_tokens, normalize_text
 
 logger = structlog.get_logger(__name__)
 
+# 削除中のメッセージIDを追跡し、on_message の upsert による復活を防ぐ
+_deleting_message_ids: set[str] = set()
+
 
 @bot.event
 async def on_message(message: discord.Message):
@@ -45,10 +48,13 @@ async def on_message(message: discord.Message):
     if channel_opted_out or user_opted_out:
         return
 
-    # プレミアム状況の確認
-    premium_data = bot.db.guild_settings.find_one(
-        {"guild_id": guild_id}, {"is_premium": True}
-    )
+    # プレミアム状況の確認 (同期 DB 呼び出しをスレッドで実行しイベントループをブロックしない)
+    def _fetch_premium():
+        return bot.db.guild_settings.find_one(
+            {"guild_id": guild_id}, {"is_premium": True}
+        )
+
+    premium_data = await asyncio.to_thread(_fetch_premium)
     is_premium_status = bool(premium_data and premium_data.get("is_premium"))
 
     # メッセージデータの構築
@@ -85,6 +91,16 @@ async def on_message(message: discord.Message):
 
     # トークン化とDB保存
     def _save_message(d: dict) -> None:
+        message_id = d.get("message_id")
+        # 削除処理中のメッセージは upsert で復活させない
+        if message_id in _deleting_message_ids:
+            logger.debug(
+                "save_skipped_deleting_message",
+                message_id=message_id,
+                guild_id=d.get("guild_id"),
+            )
+            return
+
         try:
             content = d.get("content", "")
             if content:
@@ -131,7 +147,13 @@ async def on_raw_message_delete(payload):
     if payload.guild_id is None:
         return
 
-    deleted_count = delete_messages_by_ids(bot.db, [payload.message_id])
+    message_id = str(payload.message_id)
+    _deleting_message_ids.add(message_id)
+    try:
+        deleted_count = delete_messages_by_ids(bot.db, [message_id])
+    finally:
+        _deleting_message_ids.discard(message_id)
+
     if deleted_count > 0:
         guild = bot.get_guild(payload.guild_id)
         channel = bot.get_channel(payload.channel_id)
@@ -156,7 +178,14 @@ async def on_raw_bulk_message_delete(payload):
     if payload.guild_id is None:
         return
 
-    deleted_count = delete_messages_by_ids(bot.db, payload.message_ids)
+    message_ids = [str(mid) for mid in payload.message_ids]
+    _deleting_message_ids.update(message_ids)
+    try:
+        deleted_count = delete_messages_by_ids(bot.db, message_ids)
+    finally:
+        for mid in message_ids:
+            _deleting_message_ids.discard(mid)
+
     if deleted_count > 0:
         guild = bot.get_guild(payload.guild_id)
         guild_name = guild.name if guild is not None else "Unknown Guild"
@@ -195,7 +224,7 @@ Analyze Botは、サーバー内のメッセージを分析して、様々な統
 Analyze Botは、Discordサーバー内のメッセージを分析するため、プライバシーに配慮した設計となっていますが、以下の点にご注意ください。
 また、下記内容をDiscordサーバー内のメンバーに広く周知していただくことを推奨します。(@everyoneなどを利用して告知してください。)
 1. **データ収集の範囲**: Analyze Botは、サーバー内のテキストチャンネルのメッセージを収集します。
-2. **データの保存期間**: 収集されたメッセージデータは、30日間保存され、その後自動的に削除されます。
+2. **データの保存期間**: 収集されたメッセージデータは、31日間（プレミアムサーバーは365日間）保存され、その後自動的に削除されます。
 3. **ユーザーのオプトアウト**: ユーザーは、`/optout` コマンドを使用して、統計データからオプトアウトすることができます。オプトアウトされたユーザーのメッセージは、分析の対象外となります。
 4. **サーバーオーナーの責任**: サーバーオーナーは、Analyze Botの使用に関して、サーバー内のメンバーに適切な説明を行い、必要に応じて同意を得ることを推奨します。
 Analyze Botは、ユーザーのプライバシーを尊重し、データの安全な取り扱いに努めていますが、サーバーオーナーの皆様には、Botの使用に関する透明性を保ち、メンバーの信頼を得るための適切な対応をお願い申し上げます。
@@ -211,7 +240,7 @@ Analyze Botは、ユーザーのプライバシーを尊重し、データの安
 - メッセージの送信頻度やアクティブな時間帯の分析
 - ユーザーごとのメッセージ数やアクティブ度の分析
 ### プライバシーに関する注意点
-Analyze Botは、サーバー内のテキストチャンネルのメッセージを収集しますが、収集されたデータは30日間保存され、その後自動的に削除されます。
+Analyze Botは、サーバー内のテキストチャンネルのメッセージを収集しますが、収集されたデータは31日間（プレミアムサーバーは365日間）保存され、その後自動的に削除されます。
 また、ユーザーは`/optout`コマンドを使用して、統計データからご自身のメッセージをオプトアウトすることができます。オプトアウトされたユーザーのメッセージは、分析の対象外となります。
 詳しくは、[プライバシー・ポリシー](https://analyze-bot.uniproject.jp/privacy )および[利用規約](https://analyze-bot.uniproject.jp/legal/terms )をご覧ください。
 ```

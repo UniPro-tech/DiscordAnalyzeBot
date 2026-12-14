@@ -68,6 +68,9 @@ class AnalyzerBot(commands.Bot):
 
 bot = AnalyzerBot()
 
+# イベントモジュールをロードし @bot.event デコレータを実行する
+import events  # noqa: F401 -- モジュールレベルの @bot.event デコレータ実行のために必要
+
 # MongoDB
 bot.db = client_db["discord_analyzer"]
 
@@ -139,7 +142,11 @@ async def _get_status_messages():
 @tasks.loop(seconds=STATUS_ROTATION_SECONDS)
 async def rotate_status():
     global status_index
-    statuses = await _get_status_messages()
+    try:
+        statuses = await _get_status_messages()
+    except Exception as e:  # noqa: BLE001 -- 一時的な DB 障害でステータス更新ループを終了させない
+        logger.error("rotate_status_failed", error=str(e))
+        return
     if not statuses:
         return
 

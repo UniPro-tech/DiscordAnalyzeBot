@@ -113,21 +113,42 @@ def migrate_to_new_settings_structure():
             "type": "wordcloud",
         }
 
-        # guild_id をキーにして upsert。schedules 配列にアイテムを追加し、不要なフィールドを unset
+        # 移行先: frequency を持たない正規レコードを優先する。
+        # ステップ1で作成済みの optout_channels 付きレコードがある場合はそれを使い、
+        # なければ新規作成する。移行元自身（frequency あり）を移行先にしないため、
+        # _id で指定して更新する。
+        target = db.guild_settings.find_one(
+            {"guild_id": guild_id, "frequency": {"$exists": False}}
+        )
+        if target is None:
+            db.guild_settings.update_one(
+                {"guild_id": guild_id},
+                {
+                    "$setOnInsert": {
+                        "optout_channels": [],
+                        "updated_at": discord.utils.utcnow(),
+                    }
+                },
+                upsert=True,
+            )
+            target = db.guild_settings.find_one(
+                {"guild_id": guild_id, "frequency": {"$exists": False}}
+            )
+
         db.guild_settings.update_one(
-            {"guild_id": guild_id},
+            {"_id": target["_id"]},
             {
                 "$addToSet": {"schedules": schedule_item},
                 "$set": {"updated_at": doc.get("timestamp") or discord.utils.utcnow()},
             },
-            upsert=True,
         )
         processed_ids.append(doc["_id"])
 
-    # 全てのデータを統合した後、古い「個別のレコード」を特定して削除
-    db.guild_settings.delete_many(
-        {"_id": {"$in": processed_ids}, "frequency": {"$exists": True}}
-    )
+    # 全てのデータを統合した後、古い「個別のレコード」だけを削除
+    if processed_ids:
+        db.guild_settings.delete_many(
+            {"_id": {"$in": processed_ids}, "frequency": {"$exists": True}}
+        )
 
     logger.info("migration_step_completed", step="migrated_guild_settings")
 
