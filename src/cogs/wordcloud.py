@@ -210,7 +210,8 @@ class WordCloud(commands.Cog):
             return
 
         if not docs:
-            embed = embed_helper.create_no_data_error()
+            is_filtered = any([start, end, user, channel, role])
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
 

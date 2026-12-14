@@ -63,6 +63,9 @@ class ConversationNetwork(commands.Cog):
 
         await interaction.response.defer(thinking=True)
 
+        # フィルター指定の有無
+        is_filtered = any([start, end, user, channel])
+
         # --- 文字列の期間引数を datetime に変換 ---
         start_dt: datetime | None = None
         end_dt: datetime | None = None
@@ -103,7 +106,7 @@ class ConversationNetwork(commands.Cog):
             return
 
         if not docs:
-            embed = embed_helper.create_no_data_error()
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
 
@@ -111,12 +114,12 @@ class ConversationNetwork(commands.Cog):
         valid_doc_count = len(docs) - invalid_doc_count
 
         if valid_doc_count <= 0:
-            embed = embed_helper.create_no_data_error()
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
 
         if not edges:
-            embed = embed_helper.create_no_data_error()
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
 
@@ -130,14 +133,14 @@ class ConversationNetwork(commands.Cog):
         node_labels = build_node_labels(edges, resolve_name)
 
         if not node_labels:
-            embed = embed_helper.create_no_data_error()
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
 
         try:
             image_buffer = generate_conversation_network(edges, labels=node_labels)
         except ValueError:
-            embed = embed_helper.create_no_data_error()
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
         except RuntimeError:
