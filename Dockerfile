@@ -29,6 +29,6 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY . .
 
 RUN --mount=type=cache,target=/root/.cache/uv \
-  uv sync --locked
+  uv sync
 
 CMD ["uv", "run", "/app/src/main.py"]
