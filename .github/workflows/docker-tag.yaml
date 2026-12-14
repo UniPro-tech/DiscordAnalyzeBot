@@ -33,7 +33,6 @@ jobs:
           tag=${{ inputs.tag_name || github.ref_name }}
           tagname=${tag#v}
           echo "TAG_NAME=${tagname}" >> $GITHUB_ENV
-          echo "TAG_NAME_FULL=${tag}" >> $GITHUB_ENV
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4
