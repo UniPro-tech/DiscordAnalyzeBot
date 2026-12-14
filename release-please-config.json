@@ -2,7 +2,6 @@
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.schema.json",
   "packages": {
     ".": {
-      "package-name": "analyze-bot",
       "release-type": "python",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
