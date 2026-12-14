@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.1](https://github.com/UniPro-tech/DiscordAnalyzeBot/compare/v1.2.0...v1.2.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* release-please から Docker ビルドを明示起動 ([f3b22c6](https://github.com/UniPro-tech/DiscordAnalyzeBot/commit/f3b22c65824b0531c215e9b6ea18df76c6691f63))
+* release-please を GitHub App トークンで実行 ([143d010](https://github.com/UniPro-tech/DiscordAnalyzeBot/commit/143d010b98401c1b7aa929de2f9ae95d320eb6d7))
+
 ## [1.2.0](https://github.com/UniPro-tech/DiscordAnalyzeBot/compare/v1.1.0...v1.2.0) (2026-12-14)
 
 
