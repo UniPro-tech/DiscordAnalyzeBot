@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.schema.json",
+  "packages": {
+    ".": {
+      "component": "analyze-bot",
+      "package-name": "analyze-bot",
+      "release-type": "python",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        "pyproject.toml"
+      ]
+    }
+  }
+}
