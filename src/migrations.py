@@ -88,7 +88,7 @@ def migrate_to_new_settings_structure():
     channels = db.channel_settings.find({"opt_out": True})
     for ch in channels:
         db.guild_settings.update_one(
-            {"guild_id": ch["guild_id"]},
+            {"guild_id": ch["guild_id"], "frequency": {"$exists": False}},
             {"$addToSet": {"optout_channels": ch["channel_id"]}},
             upsert=True,
         )
@@ -122,7 +122,7 @@ def migrate_to_new_settings_structure():
         )
         if target is None:
             db.guild_settings.update_one(
-                {"guild_id": guild_id},
+                {"guild_id": guild_id, "frequency": {"$exists": False}},
                 {
                     "$setOnInsert": {
                         "optout_channels": [],

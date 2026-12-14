@@ -6,7 +6,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from libs.embed import EmbedHelper
-from libs.message_store import delete_messages_by_query
+from libs.message_store import _deleted_message_ids, delete_messages_by_query
 
 logger = structlog.get_logger(__name__)
 
@@ -25,6 +25,11 @@ class Optout(commands.Cog):
 
     async def _delete_messages_background(self, query: dict, scope: str):
         try:
+            # 削除対象のメッセージIDを事前に取得し、on_message の保存処理との競合を防ぐ
+            cursor = self.bot.db.messages.find(query, {"message_id": 1})
+            message_ids = [doc["message_id"] for doc in cursor]
+            _deleted_message_ids.update(message_ids)
+
             deleted_count = await asyncio.to_thread(
                 delete_messages_by_query,
                 self.bot.db,

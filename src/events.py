@@ -7,6 +7,7 @@ import structlog
 
 from bot import bot
 from libs.message_store import (
+    _deleted_message_ids,
     delete_guild_data,
     delete_messages_by_ids,
     get_opt_out_flags,
@@ -17,6 +18,12 @@ logger = structlog.get_logger(__name__)
 
 # 削除中のメッセージIDを追跡し、on_message の upsert による復活を防ぐ
 _deleting_message_ids: set[str] = set()
+
+# ギルド単位の保存無効化フラグ（脱退時などに設定）
+_guild_save_disabled: set[str] = set()
+
+# 共有 Tokenizer への呼び出しを直列化するロック
+_tokenizer_lock = asyncio.Lock()
 
 
 @bot.event
@@ -31,6 +38,15 @@ async def on_message(message: discord.Message):
     parent_channel_id = None
     if isinstance(message.channel, discord.Thread):
         parent_channel_id = str(message.channel.parent_id)
+
+    # 脱退済みギルドでは保存をスキップ
+    if guild_id in _guild_save_disabled:
+        logger.debug(
+            "save_skipped_guild_disabled",
+            message_id=str(message.id),
+            guild_id=guild_id,
+        )
+        return
 
     # オプトアウト状況の確認
     # (内部で guild_settings.optout_channels を参照する前提)
@@ -90,26 +106,34 @@ async def on_message(message: discord.Message):
     }
 
     # トークン化とDB保存
-    def _save_message(d: dict) -> None:
+    async def _save_message(d: dict) -> None:
         message_id = d.get("message_id")
-        # 削除処理中のメッセージは upsert で復活させない
-        if message_id in _deleting_message_ids:
+        # 削除中または削除済みのメッセージは upsert で復活させない
+        if message_id in _deleting_message_ids or message_id in _deleted_message_ids:
             logger.debug(
                 "save_skipped_deleting_message",
                 message_id=message_id,
                 guild_id=d.get("guild_id"),
             )
+            _deleted_message_ids.discard(message_id)
             return
 
         try:
             content = d.get("content", "")
             if content:
-                d["tokens"] = list(extract_tokens(normalize_text(content)))
+                # 共有 Tokenizer への呼び出しを直列化し借用競合を防ぐ
+                async with _tokenizer_lock:
+                    d["tokens"] = await asyncio.to_thread(
+                        lambda: list(extract_tokens(normalize_text(content)))
+                    )
 
             # insert_one ではなく、念のため upsert (あれば更新、なければ挿入) にする
             # これにより DuplicateKeyError を回避できます
-            bot.db.messages.update_one(
-                {"message_id": d["message_id"]}, {"$set": d}, upsert=True
+            await asyncio.to_thread(
+                bot.db.messages.update_one,
+                {"message_id": d["message_id"]},
+                {"$set": d},
+                upsert=True,
             )
         except Exception as e:  # noqa: BLE001
             logger.error(
@@ -119,7 +143,7 @@ async def on_message(message: discord.Message):
                 guild_id=d.get("guild_id"),
             )
 
-    await asyncio.to_thread(_save_message, data)
+    await _save_message(data)
 
     # コマンドの実行（プレフィックスコマンド用）
     await bot.process_commands(message)
@@ -128,7 +152,11 @@ async def on_message(message: discord.Message):
 @bot.event
 async def on_guild_remove(guild):
     logger.info("guild_left", guild_name=guild.name, guild_id=guild.id)
-    deleted = delete_guild_data(bot.db, str(guild.id))
+    # ギルド単位の保存を無効化し、実行中の保存処理との順序を確定してから削除する
+    _guild_save_disabled.add(str(guild.id))
+    deleted = await asyncio.to_thread(delete_guild_data, bot.db, str(guild.id))
+    # 削除完了後、保存無効化フラグを解除（先行する保存処理はすべてスキップ済み）
+    _guild_save_disabled.discard(str(guild.id))
     logger.info(
         "guild_data_deleted",
         guild_name=guild.name,
@@ -149,8 +177,11 @@ async def on_raw_message_delete(payload):
 
     message_id = str(payload.message_id)
     _deleting_message_ids.add(message_id)
+    _deleted_message_ids.add(message_id)
     try:
-        deleted_count = delete_messages_by_ids(bot.db, [message_id])
+        deleted_count = await asyncio.to_thread(
+            delete_messages_by_ids, bot.db, [message_id]
+        )
     finally:
         _deleting_message_ids.discard(message_id)
 
@@ -180,8 +211,11 @@ async def on_raw_bulk_message_delete(payload):
 
     message_ids = [str(mid) for mid in payload.message_ids]
     _deleting_message_ids.update(message_ids)
+    _deleted_message_ids.update(message_ids)
     try:
-        deleted_count = delete_messages_by_ids(bot.db, message_ids)
+        deleted_count = await asyncio.to_thread(
+            delete_messages_by_ids, bot.db, message_ids
+        )
     finally:
         for mid in message_ids:
             _deleting_message_ids.discard(mid)
