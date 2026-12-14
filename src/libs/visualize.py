@@ -9,12 +9,11 @@ from libs.text_processing import (
 )
 from libs.visualization_common import resolve_font_path
 from libs.wordcloud_service import (
+    generate_wordcloud_image,
     learn_from_text,
     load_compounds,
     update_compounds,
-    generate_wordcloud_image,
 )
-
 
 __all__ = [
     "STOP_WORDS",

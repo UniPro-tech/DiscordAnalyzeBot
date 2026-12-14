@@ -1,24 +1,23 @@
 import asyncio
-import io
 import concurrent.futures
+import io
 from datetime import datetime
-from typing import Optional
 
 import discord
 import matplotlib
 
 matplotlib.use("Agg")
 
+import matplotlib.font_manager as fm
 import matplotlib.pyplot as plt
 import pandas as pd
+import structlog
 from discord import app_commands
 from discord.ext import commands
-import matplotlib.font_manager as fm
-import structlog
 
+from libs.embed import EmbedHelper
 from libs.parser import parse_discord_timestamp
 from libs.visualization_common import resolve_font_path
-from libs.embed import EmbedHelper
 
 # ロガーの初期化
 logger = structlog.get_logger(__name__)
@@ -39,7 +38,7 @@ def setup_japanese_font():
 
 def _generate_graph_worker(
     data: list, graph_type: str, interval: str = "monthly"
-) -> Optional[bytes]:
+) -> bytes | None:
     """別プロセスで実行されるグラフ生成ワーカー"""
     if not data:
         logger.warning("generate_graph_worker_empty_data", graph_type=graph_type)
@@ -190,10 +189,10 @@ class Statistics(commands.Cog):
     def _build_query(
         self,
         guild_id: str,
-        start_dt: Optional[datetime],
-        end_dt: Optional[datetime],
-        user_id: Optional[str],
-        channel_id: Optional[str],
+        start_dt: datetime | None,
+        end_dt: datetime | None,
+        user_id: str | None,
+        channel_id: str | None,
     ) -> dict:
         """MongoDBの検索クエリを構築します"""
         query = {"guild_id": guild_id}
@@ -218,10 +217,10 @@ class Statistics(commands.Cog):
         interaction: discord.Interaction,
         guild_id: str,
         graph_type: str,
-        start: Optional[str],
-        end: Optional[str],
-        user: Optional[discord.User],
-        channel: Optional[discord.TextChannel],
+        start: str | None,
+        end: str | None,
+        user: discord.User | None,
+        channel: discord.TextChannel | None,
         interval: str = "monthly",  # 月別か日別かの指定を受け取る
         ephemeral: bool = False,
     ):
@@ -351,11 +350,10 @@ class Statistics(commands.Cog):
         try:
             data = await asyncio.to_thread(fetch_data)
         except Exception as e:
-            logger.error(
+            logger.exception(
                 "database_aggregation_error",
                 graph_type=graph_type,
                 error=str(e),
-                exc_info=True,
             )
             embed = embed_helper.create_error_embed(
                 title="内部エラー",
@@ -377,11 +375,10 @@ class Statistics(commands.Cog):
                 self.process_pool, _generate_graph_worker, data, graph_type, interval
             )
         except Exception as e:
-            logger.error(
+            logger.exception(
                 "graph_generation_failed",
                 graph_type=graph_type,
                 error=str(e),
-                exc_info=True,
             )
             embed = embed_helper.create_error_embed(
                 title="内部エラー", description="グラフの生成中にエラーが発生しました。"
@@ -434,11 +431,11 @@ class Statistics(commands.Cog):
     async def graphs_posts(
         self,
         interaction: discord.Interaction,
-        start: Optional[str] = None,
-        end: Optional[str] = None,
-        user: Optional[discord.User] = None,
-        channel: Optional[discord.TextChannel] = None,
-        interval: Optional[app_commands.Choice[str]] = None,
+        start: str | None = None,
+        end: str | None = None,
+        user: discord.User | None = None,
+        channel: discord.TextChannel | None = None,
+        interval: app_commands.Choice[str] | None = None,
     ):
         interval_value = interval.value if interval else "monthly"
         await self.handle_graph_request(
@@ -471,11 +468,11 @@ class Statistics(commands.Cog):
     async def graphs_users(
         self,
         interaction: discord.Interaction,
-        start: Optional[str] = None,
-        end: Optional[str] = None,
-        user: Optional[discord.User] = None,
-        channel: Optional[discord.TextChannel] = None,
-        interval: Optional[app_commands.Choice[str]] = None,
+        start: str | None = None,
+        end: str | None = None,
+        user: discord.User | None = None,
+        channel: discord.TextChannel | None = None,
+        interval: app_commands.Choice[str] | None = None,
     ):
         interval_value = interval.value if interval else "monthly"
         await self.handle_graph_request(
@@ -500,9 +497,9 @@ class Statistics(commands.Cog):
     async def graphs_channels(
         self,
         interaction: discord.Interaction,
-        start: Optional[str] = None,
-        end: Optional[str] = None,
-        user: Optional[discord.User] = None,
+        start: str | None = None,
+        end: str | None = None,
+        user: discord.User | None = None,
     ):
         await self.handle_graph_request(
             interaction, interaction.guild_id, "channels", start, end, user, None
@@ -520,10 +517,10 @@ class Statistics(commands.Cog):
     async def graphs_trend(
         self,
         interaction: discord.Interaction,
-        start: Optional[str] = None,
-        end: Optional[str] = None,
-        user: Optional[discord.User] = None,
-        channel: Optional[discord.TextChannel] = None,
+        start: str | None = None,
+        end: str | None = None,
+        user: discord.User | None = None,
+        channel: discord.TextChannel | None = None,
     ):
         await self.handle_graph_request(
             interaction, interaction.guild_id, "moving_avg", start, end, user, channel

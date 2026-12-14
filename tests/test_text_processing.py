@@ -87,13 +87,13 @@ class _TokenizerStub:
     def tokenize(self, _text, _mode):
         self.calls += 1
         return [
-            _TokenStub("参加者", ("名詞", "一般")),
-            _TokenStub("多く", ("名詞", "一般")),
+            _TokenStub("参加者", ("名詞", "一般", "*", "*")),
+            _TokenStub("多く", ("名詞", "一般", "*", "*")),
         ]
 
 
 def test_extract_tokens_cache_and_clear(monkeypatch):
-    import libs.text_processing as text_processing
+    from libs import text_processing
 
     tokenizer_stub = _TokenizerStub()
     clear_extract_tokens_cache()
@@ -116,18 +116,18 @@ def test_resolve_split_mode_rejects_invalid_value():
 
 
 def test_analyze_sudachi_pos_returns_surface_pos_and_base_form(monkeypatch):
-    import libs.text_processing as text_processing
+    from libs import text_processing
 
     class _AnalyzerTokenizerStub:
         def tokenize(self, _text, _mode):
             return [
-                _TokenStub("参加者", ("名詞", "一般")),
-                _TokenStub("です", ("助動詞", "*")),
+                _TokenStub("参加者", ("名詞", "一般", "*", "*")),
+                _TokenStub("です", ("助動詞", "*", "*", "*")),
             ]
 
     monkeypatch.setattr(text_processing, "tokenizer_obj", _AnalyzerTokenizerStub())
 
     assert analyze_sudachi_pos("参加者です", "C") == [
-        ("参加者", ("名詞", "一般"), "参加者"),
-        ("です", ("助動詞", "*"), "です"),
+        ("参加者", ("名詞", "一般", "*", "*"), "参加者"),
+        ("です", ("助動詞", "*", "*", "*"), "です"),
     ]

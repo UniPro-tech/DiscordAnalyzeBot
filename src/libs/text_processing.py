@@ -5,7 +5,6 @@ from functools import lru_cache
 
 from sudachipy import dictionary, tokenizer
 
-
 STOP_WORDS = {
     "ので",
     "そう",

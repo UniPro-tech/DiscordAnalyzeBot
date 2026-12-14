@@ -2,7 +2,6 @@ import os
 
 import matplotlib
 
-
 matplotlib.use("Agg")
 
 DEFAULT_FONT_PATHS = [

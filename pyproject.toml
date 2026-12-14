@@ -21,7 +21,12 @@ dependencies = [
 dev = [
     "python-dotenv>=1.2.2",
     "pytest>=9.0.2",
+    "ruff>=0.10.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
 
 [[tool.uv.index]]
 url = "https://pypi.flatt.tech/simple/"

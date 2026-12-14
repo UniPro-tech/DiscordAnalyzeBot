@@ -1,16 +1,16 @@
-from collections import defaultdict
 import io
 import math
-from typing import Callable
 import unicodedata
+from collections import defaultdict
+from collections.abc import Callable
 from datetime import datetime
-import structlog
-
-from libs.visualization_common import resolve_font_path
 
 import matplotlib.font_manager as fm
 import matplotlib.pyplot as plt
 import networkx as nx
+import structlog
+
+from libs.visualization_common import resolve_font_path
 
 # ロガーの初期化
 logger = structlog.get_logger(__name__)

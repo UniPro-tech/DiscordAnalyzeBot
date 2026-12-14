@@ -9,7 +9,7 @@ class _CollectionStub:
     def __init__(self, docs):
         self.docs = docs
 
-    def find_one(self, query):
+    def find_one(self, query, projection=None):
         channel_ids = query.get("channel_id", {}).get("$in")
 
         if channel_ids is not None:
@@ -44,9 +44,10 @@ class _AggregateCollectionStub:
 
 
 class _DBStub:
-    def __init__(self, channel_docs, user_docs):
+    def __init__(self, channel_docs, user_docs, guild_docs=None):
         self.channel_settings = _CollectionStub(channel_docs)
         self.user_settings = _CollectionStub(user_docs)
+        self.guild_settings = _CollectionStub(guild_docs or [])
 
 
 class _StatsDBStub:
@@ -76,6 +77,7 @@ def test_get_opt_out_flags_checks_channel_and_user_with_parent_channel():
     db = _DBStub(
         channel_docs=[{"guild_id": "g1", "channel_id": "forum1", "opt_out": True}],
         user_docs=[{"user_id": "u1", "opt_out": True}],
+        guild_docs=[{"guild_id": "g1", "optout_channels": ["thread1", "forum1"]}],
     )
 
     assert get_opt_out_flags(
