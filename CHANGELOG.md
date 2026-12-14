@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/UniPro-tech/DiscordAnalyzeBot/compare/v1.2.1...v1.3.0) (2026-12-14)
+
+
+### Features
+
+* release-please で uv.lock を自動更新 ([bac3fd6](https://github.com/UniPro-tech/DiscordAnalyzeBot/commit/bac3fd60b2e73345de2ebc9d055cae532566505c))
+
+
+### Bug Fixes
+
+* remove --locked ([#53](https://github.com/UniPro-tech/DiscordAnalyzeBot/issues/53)) ([d008bdb](https://github.com/UniPro-tech/DiscordAnalyzeBot/commit/d008bdb6c5a815222db9186958a4034937624035))
+* Remove unused --locked option from uv sync command ([c39ae30](https://github.com/UniPro-tech/DiscordAnalyzeBot/commit/c39ae3076237031233b321bf5988fba2b1e7928f))
+
 ## [1.2.1](https://github.com/UniPro-tech/DiscordAnalyzeBot/compare/v1.2.0...v1.2.1) (2026-12-14)
 
 
