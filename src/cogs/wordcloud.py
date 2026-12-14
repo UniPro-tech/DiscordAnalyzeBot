@@ -1,6 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import discord
@@ -9,13 +8,14 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from libs.embed import EmbedHelper
+from libs.parser import parse_discord_timestamp
 from libs.wordcloud_service import (
     build_wordcloud_source_text,
     fetch_learning_documents,
     fetch_wordcloud_documents,
     generate_wordcloud_image,
-    get_schedule_start_datetime,
     get_frequency_label,
+    get_schedule_start_datetime,
     learn_from_texts,
     migrate_message_tokens,
     parse_schedule_time,
@@ -24,7 +24,6 @@ from libs.wordcloud_service import (
     update_last_executed,
     update_last_learn_id,
 )
-from libs.parser import parse_discord_timestamp
 
 # ロガーの初期化
 logger = structlog.get_logger(__name__)
@@ -64,7 +63,7 @@ class WordCloud(commands.Cog):
                     cog="WordCloud",
                     reason="all_messages_already_have_tokens",
                 )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error("token_migration_error", cog="WordCloud", error=str(e))
 
     def cog_unload(self):
@@ -160,11 +159,11 @@ class WordCloud(commands.Cog):
     async def generate(
         self,
         interaction: discord.Interaction,
-        start: Optional[str] = None,
-        end: Optional[str] = None,
-        user: Optional[discord.User] = None,
-        channel: Optional[discord.TextChannel] = None,
-        role: Optional[discord.Role] = None,
+        start: str | None = None,
+        end: str | None = None,
+        user: discord.User | None = None,
+        channel: discord.TextChannel | None = None,
+        role: discord.Role | None = None,
     ):
         embed_helper = EmbedHelper(function_name="WordCloud")
         if interaction.guild_id is None:
@@ -173,8 +172,8 @@ class WordCloud(commands.Cog):
             return
 
         # タイムスタンプのパース
-        start_dt: Optional[datetime] = None
-        end_dt: Optional[datetime] = None
+        start_dt: datetime | None = None
+        end_dt: datetime | None = None
         try:
             start_dt = parse_discord_timestamp(start)
             end_dt = parse_discord_timestamp(end)
@@ -199,7 +198,7 @@ class WordCloud(commands.Cog):
                 channel_id=str(channel.id) if channel is not None else None,
                 role_id=str(role.id) if role is not None else None,
             )
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             embed = embed_helper.create_error_embed(
                 title="データベースエラー",
                 description="データベースクエリ中にエラーが発生しました",
@@ -211,7 +210,8 @@ class WordCloud(commands.Cog):
             return
 
         if not docs:
-            embed = embed_helper.create_no_data_error()
+            is_filtered = any([start, end, user, channel, role])
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
 
@@ -328,7 +328,7 @@ class WordCloud(commands.Cog):
             )
             await interaction.response.send_message(embed=embed)
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(
                 "schedule_error", cog="WordCloud", command="schedule", error=str(e)
             )
@@ -378,11 +378,6 @@ class WordCloud(commands.Cog):
                 await interaction.response.send_message(embed=embed)
                 return
 
-            frequency_jp = {
-                "daily": "デイリー",
-                "weekly": "ウィークリー",
-                "monthly": "マンスリー",
-            }
             description_lines = []
 
             for idx, setting in enumerate(schedules, 1):
@@ -390,7 +385,7 @@ class WordCloud(commands.Cog):
                 channel_mention = (
                     channel.mention if channel else f"<#{setting['channel_id']}>"
                 )
-                freq = frequency_jp.get(setting["frequency"], setting["frequency"])
+                freq = get_frequency_label(setting["frequency"])
                 schedule_time = setting.get("schedule_time", "09:00")
                 status = "✅ 有効" if setting.get("enabled", True) else "❌ 無効"
 
@@ -412,7 +407,7 @@ class WordCloud(commands.Cog):
             )
             await interaction.response.send_message(embed=embed)
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             embed = embed_helper.create_error_embed(
                 title="エラー",
                 description="スケジュール一覧の取得中にエラーが発生しました。",
@@ -473,7 +468,7 @@ class WordCloud(commands.Cog):
                     description="該当するスケジュールが見つかりませんでした。",
                 )
                 await interaction.response.send_message(embed=embed, ephemeral=True)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(
                 "remove_schedule_error", cog="WordCloud", command="remove", error=str(e)
             )
@@ -497,7 +492,7 @@ class WordCloud(commands.Cog):
                     )
                 )
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(
                 "fetch_schedules_error",
                 cog="WordCloud",
@@ -585,7 +580,7 @@ class WordCloud(commands.Cog):
                 return
 
             # DBクエリ用にUTCのdatetimeに変換
-            start_dt = start_dt_jst.astimezone(timezone.utc)
+            start_dt = start_dt_jst.astimezone(UTC)
 
             try:
                 docs = await asyncio.to_thread(
@@ -595,7 +590,7 @@ class WordCloud(commands.Cog):
                     start=start_dt,  # 計算した開始日時を渡す
                     end=None,  # 定期実行は「今」までなのでNone
                 )
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001
                 logger.error(
                     "db_query_error",
                     cog="WordCloud",
@@ -659,7 +654,7 @@ class WordCloud(commands.Cog):
                 frequency,
             )
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(
                 "scheduled_wordcloud_execution_error",
                 cog="WordCloud",
@@ -686,7 +681,7 @@ class WordCloud(commands.Cog):
                 update_last_learn_id(self.bot.db, docs[-1]["_id"])
 
             await asyncio.to_thread(_learn_batch_sync)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             logger.error(
                 "background_task_error",
                 cog="WordCloud",
@@ -698,7 +693,7 @@ class WordCloud(commands.Cog):
     async def before_background_learn(self):
         try:
             await self.bot.wait_until_ready()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             logger.error(
                 "background_task_prepare_error",
                 cog="WordCloud",
@@ -710,7 +705,7 @@ class WordCloud(commands.Cog):
     async def update_compounds_task(self):
         try:
             await asyncio.to_thread(update_compounds, self.bot.db)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             logger.error(
                 "background_task_error",
                 cog="WordCloud",
@@ -722,7 +717,7 @@ class WordCloud(commands.Cog):
     async def before_update_compounds_task(self):
         try:
             await self.bot.wait_until_ready()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             logger.error(
                 "background_task_prepare_error",
                 cog="WordCloud",

@@ -1,17 +1,20 @@
+from datetime import datetime
+
 import discord
+import structlog
 from discord import app_commands
 from discord.ext import commands
-from typing import Optional
-from datetime import datetime
 
 from libs.embed import EmbedHelper
 from libs.network_service import (
-    build_node_labels,
     build_conversation_edges,
+    build_node_labels,
     fetch_network_documents,
     generate_conversation_network,
 )
 from libs.parser import parse_discord_timestamp
+
+logger = structlog.get_logger(__name__)
 
 
 class ConversationNetwork(commands.Cog):
@@ -38,10 +41,10 @@ class ConversationNetwork(commands.Cog):
     async def generate_network(
         self,
         interaction: discord.Interaction,
-        start: Optional[str] = None,
-        end: Optional[str] = None,
-        user: Optional[discord.User] = None,
-        channel: Optional[discord.TextChannel] = None,
+        start: str | None = None,
+        end: str | None = None,
+        user: discord.User | None = None,
+        channel: discord.TextChannel | None = None,
     ):
         embed_helper = EmbedHelper(function_name="ConversationNetwork")
 
@@ -60,9 +63,12 @@ class ConversationNetwork(commands.Cog):
 
         await interaction.response.defer(thinking=True)
 
+        # フィルター指定の有無
+        is_filtered = any([start, end, user, channel])
+
         # --- 文字列の期間引数を datetime に変換 ---
-        start_dt: Optional[datetime] = None
-        end_dt: Optional[datetime] = None
+        start_dt: datetime | None = None
+        end_dt: datetime | None = None
 
         try:
             # 注: プロジェクトに専用のパース関数があればそれを使ってください
@@ -90,17 +96,17 @@ class ConversationNetwork(commands.Cog):
                 channel_id=str(channel.id) if channel else None,
                 limit=self.MAX_MESSAGE_COUNT,
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             embed = embed_helper.create_error_embed(
                 title="DBエラー",
                 description="データ取得中にエラーが発生しました",
             )
             await interaction.followup.send(embed=embed)
-            print(f"Error fetching documents: {e}")
+            logger.error("network_fetch_documents_failed", error=str(e))
             return
 
         if not docs:
-            embed = embed_helper.create_no_data_error()
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
 
@@ -108,12 +114,12 @@ class ConversationNetwork(commands.Cog):
         valid_doc_count = len(docs) - invalid_doc_count
 
         if valid_doc_count <= 0:
-            embed = embed_helper.create_no_data_error()
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
 
         if not edges:
-            embed = embed_helper.create_no_data_error()
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
 
@@ -127,14 +133,14 @@ class ConversationNetwork(commands.Cog):
         node_labels = build_node_labels(edges, resolve_name)
 
         if not node_labels:
-            embed = embed_helper.create_no_data_error()
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
 
         try:
             image_buffer = generate_conversation_network(edges, labels=node_labels)
         except ValueError:
-            embed = embed_helper.create_no_data_error()
+            embed = embed_helper.create_no_data_error(is_filtered=is_filtered)
             await interaction.followup.send(embed=embed)
             return
         except RuntimeError:
@@ -144,13 +150,13 @@ class ConversationNetwork(commands.Cog):
             )
             await interaction.followup.send(embed=embed)
             return
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             embed = embed_helper.create_error_embed(
                 title="生成エラー",
                 description="ネットワーク生成中にエラーが発生しました",
             )
             await interaction.followup.send(embed=embed)
-            print(f"Error generating network: {e}")
+            logger.error("network_generate_failed", error=str(e))
             return
 
         embed = embed_helper.create_success_embed(

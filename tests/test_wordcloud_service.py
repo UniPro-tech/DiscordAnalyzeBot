@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from libs.wordcloud_service import (
@@ -11,8 +11,8 @@ from libs.wordcloud_service import (
     parse_schedule_time,
     should_execute_schedule,
     update_compounds,
+    update_last_executed,
 )
-
 
 JST = ZoneInfo("Asia/Tokyo")
 
@@ -37,7 +37,7 @@ def test_parse_during_days_validates_positive_integer():
 def test_build_during_since_timestamp_uses_jst_day_boundary(monkeypatch):
     monkeypatch.setattr(
         "libs.wordcloud_service.discord_utcnow",
-        lambda: datetime(2026, 3, 13, 10, 45, tzinfo=timezone.utc),
+        lambda: datetime(2026, 3, 13, 10, 45, tzinfo=UTC),
     )
 
     assert build_during_since_timestamp(1) == "2026-03-12T15:00:00+00:00"
@@ -272,3 +272,38 @@ def test_clear_all_message_tokens_unsets_tokens_field_and_returns_count():
 
     assert modified_count == 123
     assert db.messages.calls == [({}, {"$unset": {"tokens": ""}})]
+
+
+class _ScheduleDBStub:
+    def __init__(self):
+        self.guild_settings = _CollectionStub()
+
+
+def test_update_last_executed_updates_schedules_array_element(monkeypatch):
+    monkeypatch.setattr(
+        "libs.wordcloud_service.discord_utcnow",
+        lambda: datetime(2026, 3, 13, 10, 45, tzinfo=UTC),
+    )
+
+    db = _ScheduleDBStub()
+
+    update_last_executed(db, "guild_1", "channel_2", "daily")
+
+    assert len(db.guild_settings.calls) == 1
+    query, update, upsert = db.guild_settings.calls[0]
+    assert upsert is False
+    # チャンネル・周波数はトップレベルではなく schedules 配列内の要素から特定する
+    assert query == {
+        "guild_id": "guild_1",
+        "schedules": {
+            "$elemMatch": {
+                "channel_id": "channel_2",
+                "frequency": "daily",
+                "type": "wordcloud",
+            }
+        },
+    }
+    # 配列インデックス付きの更新であること
+    assert update == {
+        "$set": {"schedules.$.last_executed": "2026-03-13T10:45:00+00:00"}
+    }

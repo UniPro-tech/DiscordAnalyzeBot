@@ -1,5 +1,9 @@
 import pymongo
 
+# 削除済みメッセージIDを追跡し、on_message の upsert による復活を防ぐ。
+# events.py と optout.py からも参照・更新される。
+_deleted_message_ids: set[str] = set()
+
 
 def is_channel_opted_out(
     db,

@@ -1,14 +1,14 @@
-from calendar import monthrange
-from datetime import datetime, timedelta
 import io
-from typing import Optional
+from calendar import monthrange
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from pymongo import UpdateOne
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
-import structlog
 
-from libs.visualization_common import resolve_font_path
+import matplotlib.pyplot as plt
+import structlog
+from pymongo import UpdateOne
+from wordcloud import WordCloud
 
 from libs.text_processing import (
     STOP_WORDS,
@@ -20,8 +20,7 @@ from libs.text_processing import (
     join_message_content,
     normalize_text,
 )
-import matplotlib.pyplot as plt
-from wordcloud import WordCloud
+from libs.visualization_common import resolve_font_path
 
 # ロガーの初期化
 logger = structlog.get_logger(__name__)
@@ -32,7 +31,7 @@ DEFAULT_MESSAGE_LIMIT = 3000
 JST = ZoneInfo("Asia/Tokyo")
 
 
-def parse_during_days(during: Optional[str]) -> int | None:
+def parse_during_days(during: str | None) -> int | None:
     if during is None:
         return None
 
@@ -44,9 +43,25 @@ def parse_during_days(during: Optional[str]) -> int | None:
     return during_days
 
 
-def parse_period_days(period: Optional[str]) -> int | None:
+def parse_period_days(period: str | None) -> int | None:
     # Backward-compatible wrapper for callers still using the old name.
     return parse_during_days(period)
+
+
+def build_during_since_timestamp(during: int) -> str:
+    """during 日前の「JST の当日 00:00」を UTC の ISO 8601 文字列で返す。
+
+    スケジュール実行の解析開始日時を算出する際に使用する。
+    例: 2026-03-13 10:45 UTC 時点で during=1 なら
+    「2026-03-13 00:00 JST (= 2026-03-12 15:00 UTC)」を返す。
+    """
+    if during <= 0:
+        raise ValueError("during must be positive")
+
+    now_jst = discord_utcnow().astimezone(JST)
+    today_midnight_jst = now_jst.replace(hour=0, minute=0, second=0, microsecond=0)
+    since_jst = today_midnight_jst - timedelta(days=during - 1)
+    return since_jst.astimezone(UTC).isoformat()
 
 
 def get_schedule_start_datetime(frequency: str, now_jst: datetime) -> datetime | None:
@@ -500,7 +515,7 @@ def parse_schedule_time(schedule_time: str) -> tuple[int, int] | None:
     return None
 
 
-def parse_last_executed(value: Optional[str], timezone) -> datetime | None:
+def parse_last_executed(value: str | None, timezone) -> datetime | None:
     if value is None:
         return None
 
@@ -517,7 +532,7 @@ def parse_last_executed(value: Optional[str], timezone) -> datetime | None:
 
 def should_execute_schedule(
     frequency: str,
-    last_executed: Optional[str],
+    last_executed: str | None,
     now_jst: datetime,
     timezone,
 ) -> bool:
@@ -554,13 +569,23 @@ def should_execute_schedule(
 
 
 def update_last_executed(db, guild_id: str, channel_id: str, frequency: str) -> None:
+    """スケジュールの最終実行時刻を更新する。
+
+    スケジュールは guild_settings の schedules 配列に入っているため、
+    $elemMatch で該当要素を特定し、配列インデックス付きの更新を行う。
+    """
     db.guild_settings.update_one(
         {
             "guild_id": guild_id,
-            "channel_id": channel_id,
-            "frequency": frequency,
+            "schedules": {
+                "$elemMatch": {
+                    "channel_id": channel_id,
+                    "frequency": frequency,
+                    "type": "wordcloud",
+                }
+            },
         },
-        {"$set": {"last_executed": discord_utcnow().isoformat()}},
+        {"$set": {"schedules.$.last_executed": discord_utcnow().isoformat()}},
     )
 
 

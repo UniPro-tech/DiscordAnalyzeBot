@@ -1,7 +1,7 @@
 import asyncio
-from typing import Optional
 
 import discord
+import structlog
 from discord import app_commands
 from discord.ext import commands
 
@@ -17,7 +17,8 @@ from libs.wordcloud_service import (
     update_compounds,
     update_last_learn_id,
 )
-from cogs.statistics import Statistics
+
+logger = structlog.get_logger(__name__)
 
 
 class Admin(commands.Cog):
@@ -161,13 +162,13 @@ class Admin(commands.Cog):
                     cleared_token_count,
                     recalculated_token_count,
                 ) = await asyncio.to_thread(self._reset_and_relearn_sync)
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001
                 embed = embed_helper.create_error_embed(
                     title="再学習エラー",
                     description="再学習中にエラーが発生しました。ログを確認してください。",
                 )
                 await interaction.followup.send(embed=embed, ephemeral=True)
-                print(f"[Admin] Reset learn command failed: {error}")
+                logger.error("admin_reset_learn_failed", error=str(error))
                 return
 
         embed = embed_helper.create_success_embed(
@@ -208,13 +209,13 @@ class Admin(commands.Cog):
 
         try:
             stats = await asyncio.to_thread(get_guild_collection_stats, self.bot.db)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             embed = embed_helper.create_error_embed(
                 title="集計エラー",
                 description="サーバー集計の取得中にエラーが発生しました。",
             )
             await interaction.followup.send(embed=embed, ephemeral=True)
-            print(f"[Admin] Collection stats command failed: {error}")
+            logger.error("admin_collection_stats_failed", error=str(error))
             return
 
         lines = self._build_collection_summary_lines(stats)
@@ -264,11 +265,11 @@ class Admin(commands.Cog):
         self,
         interaction: discord.Interaction,
         server: str,
-        start: Optional[str] = None,
-        end: Optional[str] = None,
-        user: Optional[discord.User] = None,
-        channel: Optional[discord.TextChannel] = None,
-        interval: Optional[app_commands.Choice[str]] = None,
+        start: str | None = None,
+        end: str | None = None,
+        user: discord.User | None = None,
+        channel: discord.TextChannel | None = None,
+        interval: app_commands.Choice[str] | None = None,
     ):
         embed_helper = EmbedHelper(function_name="Admin Server Stats")
         if ADMIN_USER_ID is None:

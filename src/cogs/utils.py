@@ -1,11 +1,14 @@
 import asyncio
 
 import discord
+import structlog
 from discord import app_commands
 from discord.ext import commands
 
 from libs.embed import EmbedHelper
 from libs.text_processing import analyze_sudachi_pos
+
+logger = structlog.get_logger(__name__)
 
 
 class Utils(commands.Cog):
@@ -60,13 +63,13 @@ class Utils(commands.Cog):
             )
             await interaction.response.send_message(embed=embed, ephemeral=True)
             return
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             embed = embed_helper.create_error_embed(
                 title="解析エラー",
                 description="SudachiPyでの解析中にエラーが発生しました。",
             )
             await interaction.response.send_message(embed=embed, ephemeral=True)
-            print(f"[Admin] Sudachi POS command failed: {error}")
+            logger.error("sudachi_pos_command_failed", error=str(error))
             return
 
         if not results:

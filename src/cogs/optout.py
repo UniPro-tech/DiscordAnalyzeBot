@@ -1,9 +1,14 @@
-import discord
 import asyncio
-from discord.ext import commands
+
+import discord
+import structlog
 from discord import app_commands
+from discord.ext import commands
+
 from libs.embed import EmbedHelper
-from libs.message_store import delete_messages_by_query
+from libs.message_store import _deleted_message_ids, delete_messages_by_query
+
+logger = structlog.get_logger(__name__)
 
 
 OptoutTargetChannel = discord.TextChannel | discord.VoiceChannel | discord.ForumChannel
@@ -20,16 +25,23 @@ class Optout(commands.Cog):
 
     async def _delete_messages_background(self, query: dict, scope: str):
         try:
+            # 削除対象のメッセージIDを事前に取得し、on_message の保存処理との競合を防ぐ
+            cursor = self.bot.db.messages.find(query, {"message_id": 1})
+            message_ids = [doc["message_id"] for doc in cursor]
+            _deleted_message_ids.update(message_ids)
+
             deleted_count = await asyncio.to_thread(
                 delete_messages_by_query,
                 self.bot.db,
                 query,
             )
-            print(
-                f"[Optout] Background recursive delete completed for {scope}, deleted={deleted_count}"
+            logger.info(
+                "optout_background_delete_completed", scope=scope, deleted=deleted_count
             )
-        except Exception as e:
-            print(f"[Optout] Background recursive delete failed for {scope}: {e}")
+        except Exception as e:  # noqa: BLE001
+            logger.error(
+                "optout_background_delete_failed", scope=scope, error=str(e)
+            )
 
     @optout_group.command(name="user", description="ユーザー単位のオプトアウト")
     @app_commands.describe(
@@ -72,8 +84,8 @@ class Optout(commands.Cog):
                 {"$set": {"opt_out": opt_out_value}},
                 upsert=True,
             )
-        except Exception as e:
-            print(f"Error in optout command: {e}")
+        except Exception as e:  # noqa: BLE001
+            logger.error("optout_command_failed", error=str(e))
             embed = embed_helper.create_error_embed(
                 title="DBエラー",
                 description="オプトアウトの設定中にエラーが発生しました。もう一度お試しください。",
@@ -184,8 +196,8 @@ class Optout(commands.Cog):
                     {"guild_id": guild_id},
                     {"$pull": {"optout_channels": channel_id}},
                 )
-        except Exception as e:
-            print(f"Error in optout channel command: {e}")
+        except Exception as e:  # noqa: BLE001
+            logger.error("optout_channel_command_failed", error=str(e))
             embed = embed_helper.create_error_embed(
                 title="DBエラー",
                 description="チャンネルオプトアウト設定中にエラーが発生しました。もう一度お試しください。",

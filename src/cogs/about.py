@@ -1,7 +1,11 @@
 import discord
+import structlog
+from discord import Embed, app_commands
 from discord.ext import commands
-from discord import app_commands, Embed
+
 from version import __version__
+
+logger = structlog.get_logger(__name__)
 
 
 class About(commands.Cog):
@@ -47,14 +51,14 @@ class About(commands.Cog):
                 inline=False,
             )
             await interaction.response.send_message(embed=embed)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             error_embed = Embed(
                 title="エラー",
                 description="情報の取得中にエラーが発生しました。後でもう一度お試しください。",
                 color=0xFF0000,
             )
             await interaction.response.send_message(embed=error_embed, ephemeral=True)
-            print(f"Error in about command: {e}")
+            logger.error("about_command_failed", error=str(e))
 
 
 async def setup(bot: commands.Bot):
