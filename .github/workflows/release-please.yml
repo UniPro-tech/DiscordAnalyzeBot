@@ -14,3 +14,10 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
+
+      - name: Trigger Docker build on release
+        if: steps.release.outputs.releases_created == 'true'
+        run: |
+          gh workflow run docker-tag.yaml -f tag_name="${{ fromJson(steps.release.outputs.last_release).tag_name }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
