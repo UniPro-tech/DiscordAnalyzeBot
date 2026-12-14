@@ -5,7 +5,12 @@
       "release-type": "python",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
-        "pyproject.toml"
+        "pyproject.toml",
+        {
+          "path": "uv.lock",
+          "type": "toml",
+          "jsonpath": "$.package[?(@.name=='analyze-bot')].version"
+        }
       ]
     }
   }

@@ -47,3 +47,19 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      - name: Update uv.lock
+        if: steps.release.outputs.releases_created == 'true'
+        run: |
+          uv lock
+          git config user.name "Particle AI by Claude Code"
+          git config user.email "yuito@yuito-it.jp"
+          git add uv.lock pyproject.toml
+          git commit -S -s -m "chore: sync uv.lock with release version
+
+          AIL-4
+          Assisted-by: Particle AI by Claude Code
+          Signed-off-by: Yuito Akatsuki <yuito@yuito-it.jp>"
+          git push
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
