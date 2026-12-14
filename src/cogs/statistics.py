@@ -226,6 +226,8 @@ class Statistics(commands.Cog):
     ):
         """全グラフコマンド共通のデータ取得・生成・送信ロジック"""
         embed_helper = EmbedHelper(function_name="Statistics")
+        # Discord の interaction.guild_id は int で渡されるため、DB保存形式と合わせて文字列に変換
+        guild_id = str(guild_id)
         if interaction.guild_id is None:
             logger.warning(
                 "graph_request_guild_only_error", user_id=str(interaction.user.id)
